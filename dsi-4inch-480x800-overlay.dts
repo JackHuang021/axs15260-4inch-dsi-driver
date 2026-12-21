@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * 4" 480x800 2-lane MIPI DSI panel & AXS15260D touch overlay
+ * for Orange Pi Zero 3W (Allwinner A733 / sun60iw2).
+ *
+ * DSI1 (2 lanes), LCD reset on PJ23, panel enable on PJ22, backlight PWM on
+ * PWM1 channel 7 (PJ25), touch on TWI12 (PK24/PK25) with reset on PK22 and
+ * TP-INT on PK23.
+ *
+ * Compile with:
+ *   dtc -@ -I dts -O dtb -o dsi-4inch-480x800.dtbo dsi-4inch-480x800-overlay.dts
+ *
+ * Install to /boot/overlay-user/ and add dsi-4inch-480x800 to user_overlays
+ * in /boot/armbianEnv.txt or /boot/orangepiEnv.txt.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "xunlong,orangepi-zero3w", "arm,sun60iw2p1";
+
+	/* DSI1 combo PHY: enable before the controller. */
+	fragment@0 {
+		target = <&dsi1combophy>;
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	/* DSI1 is fed by TCON1 (dlcd1).  The base DTB leaves all TCON-LCD
+	 * nodes disabled; without this the DSI component bind fails with
+	 * "tcon_lcd for dsi not found!" and the DRM master never binds.
+	 */
+	fragment@7 {
+		target = <&dlcd1>;
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	/* DSI1 controller and its virtual-panel bridge are already wired in
+	 * the base DTB; only enable them.
+	 */
+	fragment@1 {
+		target = <&dsi1>;
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	/* Backlight: PWM1 channel 7 drives PJ25. */
+	fragment@2 {
+		target = <&pwm1_7>;
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@3 {
+		target = <&backlight0>;
+		__overlay__ {
+			status = "okay";
+			/* Default backlight brightness (15%) */
+			default-brightness-level = <38>;
+		};
+	};
+
+	/* Panel: 480x800, 2 lanes, RGB888.  GPIO banks are numeric because
+	 * this overlay is compiled with plain dtc: PJ = 9, PK = 10,
+	 * GPIO_ACTIVE_HIGH = 0.
+	 */
+	fragment@4 {
+		target = <&dsi_panel>;
+		__overlay__ {
+			status = "okay";
+
+			/* Keep PJ22 power-enable always on (via reg_dsi_panel_en)
+			 * and PJ23 reset high during sleep for touch wakeup.
+			 */
+			gpio-num = <0>;
+			reset-gpios = <&pio 9 23 0>;	/* PJ23, RSTN */
+			reset-on-sequence = <0 20 1 300>;
+			reset-off-sequence = <1 10>;
+			backlight = <&backlight0>;
+
+			/* 2-lane non-burst sync-pulse video mode + LPM */
+			dsi,flags = <0x805>;	/* VIDEO | SYNC_PULSE | LPM */
+			dsi,lanes = <2>;
+			dsi,format = <0>;	/* RGB888 */
+
+			width-mm = <52>;
+			height-mm = <87>;
+
+			/* 4" 2-lane 60Hz initialization sequence (A1[10]=0x01: 2 lanes) */
+			panel-init-sequence = [
+				39 01 09 bb 00 00 00 00 00 00 5a a5
+				39 01 03 f8 21 a0
+				39 01 1e a0 00 10 00 02 00 00 04 ff 00 05 3a 3a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 a0
+				39 01 17 a1 8f e5 11 aa 55 00 02 00 00 00 01 26 26 32 92 93 13 92 90 90 90 84
+				39 01 27 a2 00 06 10 1c 12 06 14 00 00 00 00 00 ff 80 43 88 88 ff ff 20 90 00 20 90 00 e0 01 7f ff 00 00 00 00 00 e7 ff ff 00
+				39 01 11 a4 85 85 92 82 af ad ad 80 10 30 40 40 20 50 60 53
+				39 01 1d b8 03 08 08 20 00 02 50 5e 1f 8f 40 00 03 00 83 90 90 90 90 90 90 90 90 90 90 90 90 90
+				39 01 1f b9 64 34 78 32 aa 55 aa 00 00 00 f0 00 13 c8 00 10 27 c8 00 64 10 ff 14 07 1e 0a 00 00 00 00
+				39 01 17 ba 40 80 0e 10 0e 10 90 13 03 ff 04 22 00 00 00 00 00 00 00 00 00 30
+				39 01 1f c1 72 04 02 02 71 05 18 00 02 00 01 01 43 ff ff 7f 4f 52 00 4f 52 00 4c 3b 0b 04 06 ff ff 00
+				39 01 03 c3 00 c0
+				39 01 1f c4 02 02 c0 83 00 63 00 0c 03 0c 01 01 03 10 3e 06 9d 05 03 80 fe 10 10 00 0a 0a 48 48 84 a5
+				39 01 18 c5 19 19 00 3e 30 3e 0d 30 30 10 88 19 19 19 19 19 19 6b 03 10 10 10 00
+				39 01 20 c6 05 0a 05 0a c0 e0 2e 03 12 22 12 22 01 00 00 02 c8 22 fa e8 30 64 00 08 00 09 f0 00 00 f0 01
+				39 01 2a c7 50 10 28 00 a2 00 4f 00 00 ff a8 99 9f 60 07 31 0c 0d 0e 0f 01 01 01 01 30 10 08 ff ff ff ff 03 00 00 00 00 00 00 00 00 00
+				39 01 20 cf 3c 1e 88 50 ff 18 16 18 16 0a 8c 3c 69 0e 6e 88 0c 0f 22 88 aa 55 04 04 91 a0 30 24 bb 01 00
+				39 01 2d d0 00 00 01 24 08 05 30 01 ff 11 c1 c2 22 22 00 03 10 12 40 10 1e 51 15 00 ff 20 00 03 0d 16 a2 28 28 28 28 28 28 00 2f ff 0d 02 13 12
+				39 01 28 d5 40 40 92 00 79 03 1c 7a 06 1c 7a 06 0b 01 00 4e 03 03 03 03 8a 01 03 00 20 53 2d 40 40 00 40 40 04 00 1f 69 1f 30 30
+				39 01 2c d6 10 32 54 76 98 ba dc fe 02 00 01 83 22 2a 00 2b 23 00 40 40 40 40 03 30 00 88 08 28 01 00 00 00 00 00 00 00 00 12 00 00 00 00 20
+				39 01 12 d7 1f 1f 1b 01 18 11 13 15 17 09 0b 0d 0f 18 1f 19 1f
+				39 01 12 d8 1f 1f 1a 00 18 10 12 14 16 08 0a 0c 0e 18 1f 19 1f
+				39 01 12 d9 1f 1f 00 1a 18 0e 0c 0a 08 16 14 12 10 1f 1f 19 18
+				39 01 12 dd 1f 1f 01 1b 18 0f 0d 0b 09 17 15 13 11 1f 1f 19 18
+				39 01 08 df 00 00 5b ab bb 2b 28
+				39 01 21 e0 00 07 0f 16 19 1e 20 20 48 5e 73 76 84 98 a0 a7 b7 bd bb c9 d7 6a 67 69 6c 6e 6e 72 70 33 35 01
+				39 01 22 e1 00 07 0f 16 19 1e 20 20 48 5e 73 76 84 98 a0 a7 b7 bd bb c9 d7 6a 67 69 6c 6e 6e 72 70 33 35 d6 33
+				39 01 0f e7 20 03 e0 01 20 03 e0 01 fe 0f 00 08 cc 03
+				39 01 17 e8 a9 05 00 00 00 00 01 01 22 30 0d 00 cf 20 00 ff 40 00 00 00 00 00
+				39 01 17 e9 00 2b 02 00 02 03 00 b2 10 0e 60 14 05 81 01 06 05 00 80 07 08 07
+				39 32 09 bb 00 00 00 00 00 00 00 00
+				15 01 02 3a 77
+				05 c8 01 11
+				05 c8 01 29
+			];
+
+			/* Sleep sequence (0x28 + 40 ms + 0x10 + 500 ms) is sent
+			 * by axs15260-ts in panel_unpreparing while restoring
+			 * HSTX video / V-Sync after each LP DCS packet; using
+			 * panel-exit-sequence here would call sunxi dsi_dcs_wr()
+			 * which stops HSTX V-Sync on the first command.
+			 */
+
+			display-timings {
+				native-mode = <&timing0>;
+				timing0: timing0 {
+					clock-frequency = <36000000>;
+					hactive = <480>;
+					hfront-porch = <70>;
+					hsync-len = <10>;
+					hback-porch = <70>;
+					vactive = <800>;
+					vfront-porch = <125>;
+					vsync-len = <2>;
+					vback-porch = <20>;
+				};
+			};
+		};
+	};
+
+	/* The vendor HDMI audio codec calls into the HDMI low-level driver
+	 * before that driver is initialised when no HDMI display is attached.
+	 * With PANIC_ON_OOPS=y this panics the board as soon as wireplumber
+	 * opens the HDMI sound card.  Disable the HDMI sound card; the DSI
+	 * panel has no audio.
+	 */
+	fragment@6 {
+		target = <&i2s3_mach>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	/* Touch: AXS15260 on TWI12, reset on PK22, TP-INT on PK23.  The
+	 * base DTB describes a GT9271 on the same bus; disable it.
+	 *
+	 * The controller pulses INT low (~170 us) for each touch report, so
+	 * use a falling-edge IRQ: the driver then does not poll and reads a
+	 * report as soon as the controller has one ready.
+	 */
+	fragment@5 {
+		target = <&twi12>;
+		__overlay__ {
+			status = "okay";
+			/* The AXS15260 report is a plain 32-byte read with no
+			 * register phase.  The vendor TWI drv-mode rejects that
+			 * transfer; engine mode handles it.
+			 */
+			twi_drv_used = <0>;
+
+			touchscreen@14 {
+				status = "disabled";
+			};
+
+			touchscreen@3b {
+				compatible = "axs,axs15260";
+				reg = <0x3b>;
+				panel = <&panel>;
+				allwinner,dsi-reg = <0x05508000>;
+				interrupt-parent = <&pio>;
+				interrupts = <10 23 2>;		/* PK23, falling edge */
+				reset-gpios = <&pio 10 22 0>;	/* PK22 */
+				touchscreen-size-x = <480>;
+				touchscreen-size-y = <800>;
+			};
+		};
+	};
+
+	/* Keep panel power-enable (PJ22) always high for sleep touch wakeup. */
+	fragment@8 {
+		target-path = "/";
+		__overlay__ {
+			reg_dsi_panel_en: regulator-dsi-panel-en {
+				compatible = "regulator-fixed";
+				regulator-name = "dsi-panel-en";
+				gpio = <&pio 9 22 0>;	/* PJ22, active high */
+				enable-active-high;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+		};
+	};
+};
