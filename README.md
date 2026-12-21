@@ -41,22 +41,44 @@
 
 ## 快速安装
 
-### 前提条件
+### 方式一：Orange Pi Zero 3W（Armbian / 官方 Ubuntu 6.6 内核，一键安装）
+
+**前提条件**：
 - 已安装对应运行内核的头文件：`/lib/modules/$(uname -r)/build`
 - 已安装编译工具：`make`、`gcc`、`dtc`（`device-tree-compiler`）、`depmod`
 - 引导配置为 `/boot/armbianEnv.txt` 或 `/boot/orangepiEnv.txt`，支持 `user_overlays`
 
-### 安装并生效
+**安装并生效**：
 ```bash
 chmod +x install.sh
 sudo ./install.sh
 sudo reboot
 ```
 
-### 卸载
+**卸载**：
 ```bash
 sudo ./install.sh --uninstall
 sudo reboot
+```
+
+---
+
+### 方式二：其它系统 / 不同内核版本 / 其它开发板（推荐使用 AI 移植）
+
+如果你的系统不是上述已验证镜像（例如其它 Linux 发行版、内核版本不同、或需要移植到其它 SoC 平台），本仓库已整理好完整的参考驱动（`axs15260-ts.c`，兼容 Linux 5.10 ~ 6.18）、设备树（`dsi-4inch-480x800-overlay.dts`）以及芯片手册和初始化参数（`docs/`），建议直接使用 AI 编程工具（如 Cursor、Claude Code、Codex、Antigravity 等）协助完成适配。
+
+将本仓库下载到本地后，让 AI 读取仓库文件，并按下面模板补充你的目标环境信息即可：
+
+```text
+请参考当前仓库的 axs15260-ts.c、dsi-4inch-480x800-overlay.dts 以及 docs/ 下的资料，
+将这块 4 寸 480x800 2-lane MIPI DSI 屏和 AXS15260D 触摸驱动移植到我的目标环境中：
+
+- 系统与内核版本：<例如 Debian 12，Linux 5.15 / 6.1 / 6.12>
+- 内核源码或头文件目录：<例如 /lib/modules/$(uname -r)/build 或内核源码路径>
+- 硬件引脚（如与默认不同）：<DSI 接口、LCD RST/EN、背光 PWM、触摸 I2C/RST/INT>
+- 是否需要息屏触摸唤醒：<是 / 否>
+
+请结合我的目标内核源码与设备树生成对应的驱动适配、设备树修改和编译安装步骤。
 ```
 
 ---
