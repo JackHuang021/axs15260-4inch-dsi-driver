@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Raspberry Pi 5 overlay for the 4" 480x800 2-lane MIPI DSI panel (AXS15260D).
+ *
+ * Usage (config.txt):
+ *   dtoverlay=dsi-4inch-480x800              (CAM/DISP 1 / dsi1, default)
+ *   dtoverlay=dsi-4inch-480x800,dsi0         (CAM/DISP 0 / dsi0)
+ *
+ * Optional overrides:
+ *   disable_touch, invx, invy, swapxy
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2712";
+
+	dsi_frag: fragment@0 {
+		target = <&dsi1>;
+		__overlay__ {
+			status = "okay";
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port {
+				dsi_out: endpoint {
+					data-lanes = <1 2>;
+					remote-endpoint = <&panel_in>;
+				};
+			};
+
+			panel: panel@0 {
+				compatible = "axs,dsi-4inch-480x800";
+				reg = <0>;
+				status = "okay";
+
+				width-mm = <52>;
+				height-mm = <87>;
+
+				backlight = <&panel_mcu>;
+				reset-gpios = <&panel_mcu 0 0>;
+
+				port {
+					panel_in: endpoint {
+						data-lanes = <1 2>;
+						remote-endpoint = <&dsi_out>;
+					};
+				};
+
+				panel-timing {
+					clock-frequency = <36000000>;
+					hactive = <480>;
+					hfront-porch = <70>;
+					hsync-len = <10>;
+					hback-porch = <70>;
+					vactive = <800>;
+					vfront-porch = <125>;
+					vsync-len = <2>;
+					vback-porch = <20>;
+				};
+			};
+		};
+	};
+
+	i2c_frag: fragment@1 {
+		target = <&i2c_csi_dsi>;
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "okay";
+
+			/*
+			 * FPC pin 17 (CAM_GPIO) carries TP_INT:
+			 *   CAM/DISP 1 (dsi1): rp1_gpio 46
+			 *   CAM/DISP 0 (dsi0): rp1_gpio 34
+			 */
+			touch: touchscreen@3b {
+				compatible = "axs,axs15260";
+				reg = <0x3b>;
+				panel = <&panel>;
+				interrupt-parent = <&rp1_gpio>;
+				interrupts = <46 2>; /* IRQ_TYPE_EDGE_FALLING */
+				pinctrl-names = "default";
+				pinctrl-0 = <&tp_int_dsi1>;
+				reset-gpios = <&panel_mcu 1 0>;
+				touchscreen-size-x = <480>;
+				touchscreen-size-y = <800>;
+				status = "okay";
+			};
+
+			panel_mcu: mcu@45 {
+				compatible = "axs,panel-mcu";
+				reg = <0x45>;
+				gpio-controller;
+				#gpio-cells = <2>;
+				status = "okay";
+			};
+		};
+	};
+
+	fragment@2 {
+		target = <&rp1_gpio>;
+		__overlay__ {
+			tp_int_dsi0: tp_int_dsi0 {
+				function = "gpio";
+				pins = "gpio34";
+				bias-pull-up;
+			};
+
+			tp_int_dsi1: tp_int_dsi1 {
+				function = "gpio";
+				pins = "gpio46";
+				bias-pull-up;
+			};
+		};
+	};
+
+	/* Disable camera power regulator to free CAM_GPIO for touch IRQ. */
+	cam_reg_frag: fragment@3 {
+		target = <&cam1_reg>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	__overrides__ {
+		dsi0 = <&dsi_frag>, "target:0=", <&dsi0>,
+		       <&i2c_frag>, "target:0=", <&i2c_csi_dsi0>,
+		       <&cam_reg_frag>, "target:0=", <&cam0_reg>,
+		       <&touch>, "interrupts:0=34",
+		       <&touch>, "pinctrl-0:0=", <&tp_int_dsi0>;
+		disable_touch = <&touch>, "status=disabled";
+		invx = <&touch>, "touchscreen-inverted-x?";
+		invy = <&touch>, "touchscreen-inverted-y?";
+		swapxy = <&touch>, "touchscreen-swapped-x-y?";
+	};
+};

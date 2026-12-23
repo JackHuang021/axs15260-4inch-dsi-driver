@@ -1,0 +1,15 @@
+# Kernel module build outputs
+*.o
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+*.symvers
+*.order
+.tmp_versions/
+
+# Device-tree overlay binaries
+*.dtbo
+
+# Generated patch files
+*.patch
