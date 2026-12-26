@@ -195,15 +195,32 @@ static void axs15260_report(struct axs15260_ts *ts)
 	if (ret)
 		return;
 
-	if (buf[0] != 0 || (buf[1] >> 4)) {
+	/*
+	 * Periodic idle ESD heartbeat (0x00 0xFF, every ~500 ms with no touch)
+	 * doubles as a safety net to clear any stuck slot if an UP packet was
+	 * ever missed.
+	 */
+	if (buf[0] == 0x00 && buf[1] == 0xff) {
 		if (ts->active)
+			axs15260_release_all(ts);
+		return;
+	}
+
+	/*
+	 * Ignore invalid/non-touch frames (e.g. all-0xFF frames emitted ~8 ms
+	 * after each valid touch report on older firmware such as 0x0007) in
+	 * IRQ mode, matching the vendor driver. Only release active slots here
+	 * in polling mode, where a brief UP frame may be missed between polls.
+	 */
+	if (buf[0] != 0 || (buf[1] >> 4)) {
+		if (ts->irq <= 0 && ts->active)
 			axs15260_release_all(ts);
 		return;
 	}
 
 	points = buf[1] & 0x0f;
 	if (points > AXS15260_MAX_TOUCH) {
-		if (ts->active)
+		if (ts->irq <= 0 && ts->active)
 			axs15260_release_all(ts);
 		return;
 	}
